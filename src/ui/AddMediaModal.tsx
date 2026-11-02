@@ -31,6 +31,7 @@ export const AddMediaModal = ({
     const [collectionType, setCollectionType] = React.useState<'tcg' | 'other'>('tcg');
     const [collectionCategory, setCollectionCategory] = React.useState('pokemon');
     const [collectionSet, setCollectionSet] = React.useState('');
+    const [collectionCoverUrl, setCollectionCoverUrl] = React.useState('');
     const [setFilterQuery, setSetFilterQuery] = React.useState('');
     const [isSetDropdownOpen, setIsSetDropdownOpen] = React.useState(false);
     const setDropdownTriggerRef = React.useRef<HTMLDivElement | null>(null);
@@ -86,7 +87,7 @@ export const AddMediaModal = ({
             const generator = new NoteGenerator(plugin);
             await generator.ensureFolderExists(folderPath);
 
-            let coverUrl = '';
+            let coverUrl = collectionCoverUrl.trim();
             let setName = '';
             let totalCardsInSet: number | undefined = undefined;
             let officialCardsInSet: number | undefined = undefined;
@@ -95,7 +96,9 @@ export const AddMediaModal = ({
             if (collectionType === 'tcg' && collectionSet) {
                 const setDetails = await getPokemonSetDetails(collectionSet);
                 if (setDetails) {
-                    coverUrl = formatTcgdexLogoUrl(setDetails.logo || setDetails.symbol, 'png');
+                    if (!coverUrl) {
+                        coverUrl = formatTcgdexLogoUrl(setDetails.logo || setDetails.symbol, 'png');
+                    }
                     setName = setDetails.name || collectionSet;
                     totalCardsInSet = setDetails.cardCount?.total || setDetails.cardCount?.official || undefined;
                     officialCardsInSet = setDetails.cardCount?.official || setDetails.cardCount?.total || undefined;
@@ -654,6 +657,19 @@ export const AddMediaModal = ({
                                     </div>
                                 </>
                             )}
+
+                            <div>
+                                <label style={{ display: 'block', marginBottom: '6px', fontWeight: 600 }}>
+                                    Set Picture URL <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(Optional)</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder="https://example.com/set-logo.png (leaves default set logo if blank)"
+                                    value={collectionCoverUrl}
+                                    onChange={e => setCollectionCoverUrl(e.target.value)}
+                                    style={{ width: '100%', height: '38px', padding: '0 14px', borderRadius: '8px', border: '1px solid var(--background-modifier-border)', backgroundColor: 'var(--background-primary)', color: 'var(--text-normal)', boxSizing: 'border-box' }}
+                                />
+                            </div>
 
                             {error && <div className="shelf-error">{error}</div>}
 

@@ -51,9 +51,43 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
     const [sortMode, setSortMode] = React.useState<'Set Order' | 'Title' | 'Release Date' | 'Value'>('Set Order');
     const [sortAscending, setSortAscending] = React.useState(true);
     const [vaultTick, bumpVaultTick] = React.useReducer((x: number) => x + 1, 0);
+    const [editingCoverBinder, setEditingCoverBinder] = React.useState<CollectionBinderConfig | null>(null);
+    const [coverInputUrl, setCoverInputUrl] = React.useState('');
+    const [brokenCovers, setBrokenCovers] = React.useState<Record<string, boolean>>({});
     const [optimisticVariants, setOptimisticVariants] = React.useState<Record<string, Record<string, number>>>({});
     const latestOptimisticVariantsRef = React.useRef<Record<string, Record<string, number>>>({});
     const pendingVariantTimersRef = React.useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+    const openCoverModal = React.useCallback((binder: CollectionBinderConfig, e?: React.MouseEvent) => {
+        if (e) e.stopPropagation();
+        setEditingCoverBinder(binder);
+        setCoverInputUrl(binder.coverUrl || '');
+    }, []);
+
+    const handleSaveCoverUrl = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editingCoverBinder) return;
+        const trimmed = coverInputUrl.trim();
+        const norm = normalizePath(editingCoverBinder.folderPath);
+        if (!plugin.settings.collectionsData) {
+            plugin.settings.collectionsData = {};
+        }
+        plugin.settings.collectionsData[norm] = {
+            ...editingCoverBinder,
+            folderPath: norm,
+            coverUrl: trimmed || undefined,
+        };
+        await plugin.saveSettings();
+        setBrokenCovers(prev => {
+            if (!prev[norm]) return prev;
+            const next = { ...prev };
+            delete next[norm];
+            return next;
+        });
+        bumpVaultTick();
+        setEditingCoverBinder(null);
+        new Notice(trimmed ? `Updated picture for "${editingCoverBinder.name}"` : `Cleared picture for "${editingCoverBinder.name}"`);
+    };
 
     // Clean up any pending timers on unmount
     React.useEffect(() => {
@@ -278,13 +312,21 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
     const formatCurrency = (val: number): string =>
         val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+    const enrichedBindersRef = React.useRef<Set<string>>(new Set());
+
     // Backfill set logo, total card count, official card count, and releaseDate if a binder has collectionSet
     React.useEffect(() => {
         let cancelled = false;
         const enrichSets = async () => {
             let changed = false;
             for (const b of binders) {
-                if (b.collectionType === 'tcg' && b.collectionSet && (!b.coverUrl || !b.totalCardsInSet || !b.officialCardsInSet || !b.releaseDate)) {
+                if (
+                    b.collectionType === 'tcg' &&
+                    b.collectionSet &&
+                    !enrichedBindersRef.current.has(b.folderPath) &&
+                    (!b.coverUrl || !b.totalCardsInSet || !b.officialCardsInSet || !b.releaseDate)
+                ) {
+                    enrichedBindersRef.current.add(b.folderPath);
                     const setDetails = await getPokemonSetDetails(b.collectionSet);
                     if (setDetails && !cancelled) {
                         const logoUrl = formatTcgdexLogoUrl(setDetails.logo || setDetails.symbol, 'png');
@@ -294,7 +336,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                         if (!plugin.settings.collectionsData) plugin.settings.collectionsData = {};
                         plugin.settings.collectionsData[b.folderPath] = {
                             ...b,
-                            coverUrl: logoUrl || b.coverUrl,
+                            coverUrl: b.coverUrl || logoUrl || undefined,
                             collectionSetName: setDetails.name || b.collectionSetName,
                             totalCardsInSet: totalCards || b.totalCardsInSet,
                             officialCardsInSet: officialCards || b.officialCardsInSet,
@@ -452,6 +494,111 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
         new Notice(`Collection refresh complete: ${refreshed} updated, ${failed} failed.`);
     };
 
+    const renderCoverUrlModal = () => {
+        if (!editingCoverBinder) return null;
+        return (
+            <div className="shelf-modal-overlay" onClick={() => setEditingCoverBinder(null)}>
+                <div className="shelf-modal" style={{ maxWidth: '460px' }} onClick={e => e.stopPropagation()}>
+                    <div className="shelf-modal-header">
+                        <h2>Set Picture — {editingCoverBinder.name}</h2>
+                        <button className="close-btn" onClick={() => setEditingCoverBinder(null)}>&times;</button>
+                    </div>
+                    <div className="shelf-modal-body">
+                        <form onSubmit={(e) => { void handleSaveCoverUrl(e); }} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                            <div>
+                                <label style={{ display: 'block', marginBottom: '6px', fontWeight: 600 }}>
+                                    Picture URL
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder="https://example.com/set-logo.png"
+                                    value={coverInputUrl}
+                                    onChange={e => setCoverInputUrl(e.target.value)}
+                                    style={{
+                                        width: '100%',
+                                        height: '38px',
+                                        padding: '0 14px',
+                                        borderRadius: '8px',
+                                        border: '1px solid var(--background-modifier-border)',
+                                        backgroundColor: 'var(--background-primary)',
+                                        color: 'var(--text-normal)',
+                                        boxSizing: 'border-box'
+                                    }}
+                                    autoFocus
+                                />
+                            </div>
+                            {coverInputUrl.trim() !== '' && (
+                                <div style={{
+                                    padding: '12px',
+                                    borderRadius: '8px',
+                                    backgroundColor: 'var(--background-secondary)',
+                                    border: '1px solid var(--background-modifier-border)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    minHeight: '90px'
+                                }}>
+                                    <img
+                                        src={coverInputUrl.trim()}
+                                        alt="Preview"
+                                        style={{ maxHeight: '110px', maxWidth: '100%', objectFit: 'contain' }}
+                                    />
+                                </div>
+                            )}
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+                                {editingCoverBinder.coverUrl && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setCoverInputUrl('')}
+                                        style={{
+                                            padding: '8px 14px',
+                                            borderRadius: '8px',
+                                            border: '1px solid var(--background-modifier-border)',
+                                            backgroundColor: 'var(--background-secondary)',
+                                            color: 'var(--text-muted)',
+                                            cursor: 'pointer',
+                                            marginRight: 'auto'
+                                        }}
+                                    >
+                                        Clear
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setEditingCoverBinder(null)}
+                                    style={{
+                                        padding: '8px 16px',
+                                        borderRadius: '8px',
+                                        border: '1px solid var(--background-modifier-border)',
+                                        backgroundColor: 'var(--background-secondary)',
+                                        color: 'var(--text-normal)',
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    style={{
+                                        padding: '8px 18px',
+                                        borderRadius: '8px',
+                                        border: 'none',
+                                        backgroundColor: 'var(--interactive-accent)',
+                                        color: 'var(--text-on-accent)',
+                                        fontWeight: 600,
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    Save Picture
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
     // ================= TOP-LEVEL COLLECTIONS BINDER OVERVIEW =================
     if (!activeBinder) {
         const todayStr = new Date().toISOString().split('T')[0];
@@ -599,7 +746,8 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
 
                 <div className="shelf-gallery">
                     {displayedBinders.map(binder => {
-                        const normFolder = normalizePath(binder.folderPath).toLowerCase();
+                        const normPath = normalizePath(binder.folderPath);
+                        const normFolder = normPath.toLowerCase();
                         const binderItems = collectionItems.filter(
                             i => normalizePath(i.collectionFolder || '').toLowerCase() === normFolder
                         );
@@ -612,8 +760,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
 
                         // Collection value is the sum of currentValue across the cards in the collection
                         const totalValue = binderItems.reduce((sum, i) => sum + (i.currentValue || 0), 0);
-                        const fallbackCover = binderItems.find(i => i.coverUrl)?.coverUrl;
-                        const displayCover = binder.coverUrl || fallbackCover;
+                        const displayCover = binder.coverUrl && !brokenCovers[normPath] ? binder.coverUrl : undefined;
                         const todayStr = new Date().toISOString().split('T')[0];
                         const binderReleaseState = binder.releaseDate
                             ? (binder.releaseDate > todayStr ? 'Upcoming' : 'Released')
@@ -627,16 +774,75 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                             >
                                 <div className="shelf-card-image-wrapper" style={{ position: 'relative', width: '100%' }}>
                                     {displayCover ? (
-                                        <img
-                                            src={displayCover}
-                                            className="shelf-card-image"
-                                            alt={binder.name}
-                                            style={binder.coverUrl ? { objectFit: 'contain', padding: '16px', boxSizing: 'border-box' } : undefined}
-                                        />
+                                        <>
+                                            <img
+                                                src={displayCover}
+                                                className="shelf-card-image"
+                                                alt={binder.name}
+                                                style={{ objectFit: 'contain', padding: '16px', boxSizing: 'border-box' }}
+                                                onError={() => {
+                                                    setBrokenCovers(prev => ({ ...prev, [normPath]: true }));
+                                                }}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={(e) => openCoverModal(binder, e)}
+                                                title="Change Set Picture"
+                                                style={{
+                                                    position: 'absolute',
+                                                    bottom: '8px',
+                                                    right: '8px',
+                                                    width: '28px',
+                                                    height: '28px',
+                                                    borderRadius: '50%',
+                                                    border: '1px solid var(--background-modifier-border)',
+                                                    backgroundColor: 'rgba(20, 20, 20, 0.72)',
+                                                    color: '#fff',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    cursor: 'pointer',
+                                                    fontSize: '13px',
+                                                    padding: 0,
+                                                    zIndex: 5,
+                                                    opacity: 0.75
+                                                }}
+                                            >
+                                                🖼️
+                                            </button>
+                                        </>
                                     ) : (
-                                        <div className="shelf-card-image" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', color: 'var(--text-muted)' }}>
-                                            <span style={{ fontSize: '32px' }}>{binder.collectionType === 'tcg' ? '🃏' : '🗂️'}</span>
-                                            <span style={{ fontSize: '12px' }}>{binder.collectionType === 'tcg' ? 'TCG Collection' : 'Collection'}</span>
+                                        <div
+                                            className="shelf-card-image"
+                                            style={{
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: '10px',
+                                                color: 'var(--text-muted)',
+                                                padding: '16px',
+                                                boxSizing: 'border-box'
+                                            }}
+                                        >
+                                            <span style={{ fontSize: '28px', opacity: 0.7 }}>{binder.collectionType === 'tcg' ? '🃏' : '🗂️'}</span>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => openCoverModal(binder, e)}
+                                                style={{
+                                                    padding: '6px 12px',
+                                                    borderRadius: '16px',
+                                                    border: '1px solid var(--background-modifier-border)',
+                                                    backgroundColor: 'var(--background-secondary)',
+                                                    color: 'var(--text-normal)',
+                                                    fontSize: '12px',
+                                                    fontWeight: 600,
+                                                    cursor: 'pointer'
+                                                }}
+                                                title="Choose a picture link for this collection"
+                                            >
+                                                + Set Picture
+                                            </button>
                                         </div>
                                     )}
                                     {binderReleaseState && (
@@ -685,6 +891,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                         </div>
                     )}
                 </div>
+                {renderCoverUrlModal()}
             </div>
         );
     }
@@ -811,12 +1018,36 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                     >
                         ← Back
                     </button>
-                    {activeBinder.coverUrl && (
+                    {activeBinder.coverUrl && !brokenCovers[normalizePath(activeBinder.folderPath)] ? (
                         <img
                             src={activeBinder.coverUrl}
                             alt={activeBinder.name}
-                            style={{ height: '36px', maxWidth: '120px', objectFit: 'contain' }}
+                            onClick={(e) => openCoverModal(activeBinder, e)}
+                            onError={() => {
+                                const norm = normalizePath(activeBinder.folderPath);
+                                setBrokenCovers(prev => ({ ...prev, [norm]: true }));
+                            }}
+                            title="Click to change set picture"
+                            style={{ height: '36px', maxWidth: '120px', objectFit: 'contain', cursor: 'pointer' }}
                         />
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={(e) => openCoverModal(activeBinder, e)}
+                            style={{
+                                padding: '5px 12px',
+                                borderRadius: '16px',
+                                border: '1px solid var(--background-modifier-border)',
+                                backgroundColor: 'var(--background-primary)',
+                                color: 'var(--text-muted)',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: 'pointer'
+                            }}
+                            title="Choose a picture link for this collection"
+                        >
+                            + Set Picture
+                        </button>
                     )}
                     <div>
                         <h2 style={{ margin: 0, fontSize: '1.25em' }}>{activeBinder.name}</h2>
@@ -1204,6 +1435,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                     onClose={() => setIsAddToCollectionOpen(false)}
                 />
             )}
+            {renderCoverUrlModal()}
         </div>
     );
 };
