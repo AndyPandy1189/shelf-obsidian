@@ -55,11 +55,18 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
             const details = await getTMDBDetails(item.externalId, typeStr, plugin.settings.tmdbApiKey);
             if (details) {
                 await plugin.app.fileManager.processFrontMatter(item.file, (fm: ShelfAny) => {
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- Dynamic API response
+                    if (details.poster_path) {
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- Dynamic API response
+                        fm[t('coverUrl')] = `https://image.tmdb.org/t/p/w500${details.poster_path}`;
+                    }
                     // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
                     if (details.genres) fm[t('genres')] = details.genres.map((g: ShelfAny) => g.name);
                     // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
                     if (details.production_companies) fm[t('studios')] = details.production_companies.map((c: ShelfAny) => c.name);
                     if (item.type === 'Movies') {
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                        if (details.title) fm[t('title')] = details.title;
                         // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- Dynamic API response
                         if (details.credits?.crew) {
                             // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
@@ -72,6 +79,8 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
                         else fm[t('releaseState')] = 'Upcoming';
                     }
                     if (item.type === 'TV') {
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                        if (details.name) fm[t('title')] = details.name;
                         // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- Dynamic API response
                         if (details.created_by) {
                             // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
@@ -166,14 +175,55 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
                 }
             }
             if (details) {
+                const mappedGame = (variable: string) => {
+                    const regex = new RegExp(`^\\s*([^:\\n]+):.*\\{\\{${variable}\\}\\}`, 'm');
+                    const match = plugin.settings.gameTemplate.match(regex);
+                    return match ? match[1].trim() : null;
+                };
+
                 await plugin.app.fileManager.processFrontMatter(item.file, (fm: ShelfAny) => {
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                    if (details.name) fm[t('title')] = details.name;
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call -- Dynamic API response
+                    if (details.cover?.url) {
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call -- Dynamic API response
+                        fm[t('coverUrl')] = `https:${String(details.cover.url).replace('t_thumb', 't_cover_big')}`;
+                    }
                     // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
                     if (details.genres) fm[t('genres')] = details.genres.map((g: ShelfAny) => g.name);
-                    if (details.involved_companies) {
+                    if (details.involved_companies && Array.isArray(details.involved_companies)) {
                         // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
-                        const devs = details.involved_companies.filter((c: ShelfAny) => c.developer).map((c: ShelfAny) => c.company?.name);
+                        const devs = details.involved_companies.filter((c: ShelfAny) => c.developer).map((c: ShelfAny) => c.company?.name).filter(Boolean);
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                        const pubs = details.involved_companies.filter((c: ShelfAny) => c.publisher).map((c: ShelfAny) => c.company?.name).filter(Boolean);
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                        const allCompanies = details.involved_companies.map((c: ShelfAny) => c.company?.name).filter(Boolean);
+
+                        const devKey = t('developer');
+                        const primaryList = devs.length > 0 ? devs : (pubs.length > 0 ? pubs : allCompanies);
+                        if (primaryList.length > 0) {
+                            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                            fm[devKey] = primaryList;
+                        }
+                        if ('publisher' in fm && devKey !== 'publisher') {
+                            const pubList = pubs.length > 0 ? pubs : primaryList;
+                            if (pubList.length > 0) {
+                                // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                                fm['publisher'] = pubList;
+                            }
+                        }
+                        if ('creator' in fm && devKey !== 'creator') {
+                            const creatorList = devs.length > 0 ? devs : primaryList;
+                            if (creatorList.length > 0) {
+                                // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                                fm['creator'] = creatorList;
+                            }
+                        }
+                    }
+                    const summaryKey = mappedGame('summary') || mappedGame('overview');
+                    if (summaryKey && details.summary) {
                         // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
-                        if (devs.length > 0) fm[t('developer')] = devs;
+                        fm[summaryKey] = details.summary;
                     }
                     if (details.first_release_date) {
                         const releaseDate = new Date(details.first_release_date * 1000);
@@ -267,6 +317,11 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
                 await plugin.app.fileManager.processFrontMatter(item.file, (fm: ShelfAny) => {
                     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
                     const info = details.volumeInfo;
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call -- Dynamic API response
+                    if (info.imageLinks?.thumbnail) {
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                        fm[t('coverUrl')] = info.imageLinks.thumbnail.replace('http:', 'https:');
+                    }
                     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- Dynamic API response
                     if (info.authors) fm[t('authors')] = info.authors; // Google Books authors is already string[]
                     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- Dynamic API response

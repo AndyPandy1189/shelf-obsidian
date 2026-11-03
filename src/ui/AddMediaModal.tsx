@@ -278,7 +278,16 @@ export const AddMediaModal = ({
                         // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument -- Dynamic API response
                         genres: r.genres ? r.genres.map((g: ShelfAny) => g.name) : [],
                         // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument -- Dynamic API response
-                        developer: r.involved_companies ? r.involved_companies.filter((c: ShelfAny) => c.developer).map((c: ShelfAny) => c.company?.name) : [],
+                        developer: (() => {
+                            if (!r.involved_companies) return [];
+                            const devs = r.involved_companies.filter((c: ShelfAny) => c.developer).map((c: ShelfAny) => c.company?.name).filter(Boolean);
+                            if (devs.length > 0) return devs;
+                            const pubs = r.involved_companies.filter((c: ShelfAny) => c.publisher).map((c: ShelfAny) => c.company?.name).filter(Boolean);
+                            if (pubs.length > 0) return pubs;
+                            return r.involved_companies.map((c: ShelfAny) => c.company?.name).filter(Boolean);
+                        })(),
+                        // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument -- Dynamic API response
+                        publisher: r.involved_companies ? r.involved_companies.filter((c: ShelfAny) => c.publisher).map((c: ShelfAny) => c.company?.name).filter(Boolean) : [],
                         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- Dynamic API response
                         raw: r
                     // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- Dynamic API response
@@ -324,6 +333,8 @@ export const AddMediaModal = ({
                 genres: result.genres,
                 // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
                 studios: result.studios,
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                developer: result.developer,
                 // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
                 publisher: result.publisher,
                 // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response

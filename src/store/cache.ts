@@ -226,6 +226,7 @@ function parseFileToMediaItem(plugin: ShelfPlugin, file: TFile, passedCache?: Sh
 
     const parseStr = (val: ShelfAny) => {
         if (val === undefined || val === null) return undefined;
+        if (val instanceof Date) return val.toISOString().split('T')[0];
         if (typeof val === 'object' && !Array.isArray(val)) {
             // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- Dynamic API response
             return (val as any).path || (val as any).link || JSON.stringify(val);
