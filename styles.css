@@ -973,3 +973,9 @@ select.shelf-card-status.status-dropped {
     box-sizing: border-box;
 }
 
+.shelf-card-image.shelf-boardgame-image {
+    object-fit: contain;
+    padding: 6px;
+    box-sizing: border-box;
+}
+

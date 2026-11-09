@@ -19,6 +19,7 @@ export interface CollectionBinderConfig {
 interface ShelfPluginSettings {
 	enableCollections: boolean;
 	tmdbApiKey: string;
+	bggApiKey: string;
 	igdbClientId: string;
 	igdbClientSecret: string;
 	igdbAccessToken: string;
@@ -34,6 +35,8 @@ interface ShelfPluginSettings {
 	movieDestinationFolder: string;
 	tvTemplatePath: string;
 	tvDestinationFolder: string;
+	boardGameDestinationFolder: string;
+	boardGameTemplate: string;
 	gameDestinationFolder: string;
 	gameTemplatePath: string;
 	bookTemplatePath: string;
@@ -59,6 +62,7 @@ interface ShelfPluginSettings {
 const DEFAULT_SETTINGS: ShelfPluginSettings = {
 	enableCollections: true,
 	tmdbApiKey: '',
+	bggApiKey: '',
 	igdbClientId: '',
 	igdbClientSecret: '',
 	igdbAccessToken: '',
@@ -92,6 +96,20 @@ collectionType: "other"
 	movieDestinationFolder: 'Shelf/Movies',
 	tvTemplatePath: '',
 	tvDestinationFolder: 'Shelf/TV Shows',
+	boardGameDestinationFolder: 'Shelf/Board Games',
+	boardGameTemplate: `---
+title: "{{title}}"
+releaseDate: "{{releaseDate}}"
+releaseState: "{{releaseState}}"
+posterImage: "{{coverUrl}}"
+rating:
+categories: [{{genres}}]
+publisher: "{{developer}}"
+mediaType: "board game"
+externalId: "{{externalId}}"
+collection: false
+status: "Not Started"
+---`,
 	gameTemplatePath: '',
 	gameDestinationFolder: 'Shelf/Games',
 	bookTemplatePath: '',
@@ -251,6 +269,19 @@ class ShelfSettingTab extends PluginSettingTab {
 			});
 
 		new Setting(containerEl)
+			.setName('BGG Bearer Token')
+			.setDesc('Required for Board Games metadata (BoardGameGeek XML API).')
+			.addText(text => {
+				text.inputEl.type = 'password';
+				text.setPlaceholder('Enter your Bearer token')
+				.setValue(this.plugin.settings.bggApiKey)
+				.onChange(async (value) => {
+					this.plugin.settings.bggApiKey = value;
+					await this.plugin.saveSettings();
+				});
+			});
+
+		new Setting(containerEl)
 			.setName('IGDB Client ID')
 			.setDesc('Required for Video Games metadata.')
 			.addText(text => {
@@ -325,8 +356,18 @@ class ShelfSettingTab extends PluginSettingTab {
 			});
 
 		new Setting(containerEl)
-			.setName('Games Folder')
-			.setDesc('Where new game notes will be saved.')
+			.setName('Board Games Folder')
+			.setDesc('Where new board game notes will be saved.')
+			.addSearch((search) => {
+				new FolderSuggest(this.app, search.inputEl);
+				search.setPlaceholder('Shelf/Board Games')
+				.setValue(this.plugin.settings.boardGameDestinationFolder)
+				.onChange(async (v) => { this.plugin.settings.boardGameDestinationFolder = v; await this.plugin.saveSettings(); });
+			});
+
+		new Setting(containerEl)
+			.setName('Video Games Folder')
+			.setDesc('Where new video game notes will be saved.')
 			.addSearch((search) => {
 				new FolderSuggest(this.app, search.inputEl);
 				search.setPlaceholder('Shelf/Games')
@@ -425,9 +466,19 @@ class ShelfSettingTab extends PluginSettingTab {
 			});
 		s2.settingEl.classList.add('shelf-setting-block');
 
+		const sBoardGame = new Setting(containerEl)
+			.setName('Board Game Template')
+			.setDesc(createVarsDesc('Markdown template for newly added board games. Maps BGG metadata to frontmatter.', ['genres', 'developer', 'creator', 'summary']))
+			.addTextArea(text => {
+				text.setValue(this.plugin.settings.boardGameTemplate)
+				.onChange(async (v) => { this.plugin.settings.boardGameTemplate = v; await this.plugin.saveSettings(); });
+				setupTextArea(text);
+			});
+		sBoardGame.settingEl.classList.add('shelf-setting-block');
+
 		const s3 = new Setting(containerEl)
-			.setName('Game Template')
-			.setDesc(createVarsDesc('Markdown template for newly added games. Maps metadata to frontmatter.', ['summary', 'rating', 'genres', 'developer']))
+			.setName('Video Game Template')
+			.setDesc(createVarsDesc('Markdown template for newly added video games. Maps metadata to frontmatter.', ['summary', 'rating', 'genres', 'developer']))
 			.addTextArea(text => {
 				text.setValue(this.plugin.settings.gameTemplate)
 				.onChange(async (v) => { this.plugin.settings.gameTemplate = v; await this.plugin.saveSettings(); });

@@ -1,6 +1,6 @@
 {
     "name":  "shelf",
-    "version":  "1.2.19",
+    "version":  "1.2.20",
     "description":  "A Progressive Web App style media library.",
     "main":  "main.js",
     "scripts":  {

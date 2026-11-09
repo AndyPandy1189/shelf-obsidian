@@ -5,9 +5,12 @@ import ShelfPlugin, { openFileRight } from '../main';
 import { searchTMDB, getTMDBDetails } from '../api/tmdb';
 import { searchGoogleBooks } from '../api/googleBooks';
 import { searchIGDB, fetchIGDBToken } from '../api/igdb';
+import { searchBGG } from '../api/bgg';
 import { searchComicVine, getComicVineDetails } from '../api/comicVine';
 import { getPokemonSets, getPokemonSetDetails, formatTcgdexLogoUrl } from '../api/tcgdex';
 import { NoteGenerator } from '../services/NoteGenerator';
+
+const BGG_POWERED_BY_LOGO = 'https://cf.geekdo-images.com/HZy35cmzmmyV9BarSuk6ug__imagepage/img/FOGhR5OgYhcg-1jdqT5i5W8Xfbg=/fit-in/900x600/filters:no_upscale():strip_icc()/pic7779581.png';
 
 export const AddMediaModal = ({
     plugin,
@@ -17,11 +20,11 @@ export const AddMediaModal = ({
 }: {
     plugin: ShelfPlugin;
     onClose: () => void;
-    defaultTab?: 'Movies' | 'TV' | 'Games' | 'Books' | 'Comics & Manga' | 'Collections';
+    defaultTab?: 'Movies' | 'TV' | 'Board Games' | 'Video Games' | 'Books' | 'Comics & Manga' | 'Collections';
     onCollectionCreated?: (folderPath: string) => void;
 }) => {
     const [query, setQuery] = React.useState('');
-    const [type, setType] = React.useState<'Movies' | 'TV' | 'Games' | 'Books' | 'Comics & Manga' | 'Collections'>(defaultTab || 'Movies');
+    const [type, setType] = React.useState<'Movies' | 'TV' | 'Board Games' | 'Video Games' | 'Books' | 'Comics & Manga' | 'Collections'>(defaultTab || 'Movies');
     const [results, setResults] = React.useState<ShelfAny[]>([]);
     const [loading, setLoading] = React.useState(false);
     const [error, setError] = React.useState('');
@@ -238,7 +241,26 @@ export const AddMediaModal = ({
                     };
                 // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- Dynamic API response
                 }));
-            } else if (type === 'Games') {
+            } else if (type === 'Board Games') {
+                try {
+                    const res = await searchBGG(query, plugin.settings.bggApiKey);
+                    setResults(res.map(r => ({
+                        title: r.title,
+                        coverUrl: r.coverUrl,
+                        releaseDate: r.releaseDate,
+                        releaseState: r.releaseState,
+                        externalId: r.externalId,
+                        genres: r.genres,
+                        developer: r.developer,
+                        publisher: r.developer,
+                        creator: r.creator,
+                        summary: r.summary,
+                        raw: r
+                    })));
+                } catch (e: ShelfAny) {
+                    setError('BGG search failed: ' + ((e as any)?.message || String(e)));
+                }
+            } else if (type === 'Video Games') {
                 try {
                     let res;
                     try {
@@ -338,6 +360,8 @@ export const AddMediaModal = ({
                 // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
                 publisher: result.publisher,
                 // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                creator: result.creator,
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
                 raw: result.raw
             };
 
@@ -413,7 +437,10 @@ export const AddMediaModal = ({
                         }
                     }
                 }
-            } else if (type === 'Games') {
+            } else if (type === 'Board Games') {
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
+                finalMetadata.releaseState = result.releaseState || 'Released';
+            } else if (type === 'Video Games') {
                 if (result.releaseDate) {
                     // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- Dynamic API response
                     const releaseDate = new Date(result.releaseDate);
@@ -466,7 +493,7 @@ export const AddMediaModal = ({
 
             const generator = new NoteGenerator(plugin);
             // eslint-disable-next-line @typescript-eslint/no-unsafe-argument -- Dynamic API response
-            const newFile = await generator.generateNote(type as 'Movies' | 'TV' | 'Games' | 'Books' | 'Comics & Manga', result.title, finalMetadata);
+            const newFile = await generator.generateNote(type as 'Movies' | 'TV' | 'Board Games' | 'Video Games' | 'Books' | 'Comics & Manga', result.title, finalMetadata);
             // eslint-disable-next-line @typescript-eslint/no-floating-promises -- Dynamic API response
             openFileRight(plugin, newFile);
             onClose();
@@ -496,14 +523,25 @@ export const AddMediaModal = ({
             <div className="shelf-modal" style={type === 'Collections' ? { overflow: 'visible' } : undefined}>
                 <div className="shelf-modal-header">
                     <h2>{type === 'Collections' ? 'Create a Collection' : 'Add to Library'}</h2>
-                    <button className="close-btn" onClick={onClose}>&times;</button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        {type === 'Board Games' && (
+                            <img
+                                src={BGG_POWERED_BY_LOGO}
+                                alt="Powered by BGG"
+                                title="Powered by BoardGameGeek"
+                                style={{ height: '28px', width: 'auto', objectFit: 'contain', opacity: 0.85 }}
+                            />
+                        )}
+                        <button className="close-btn" onClick={onClose}>&times;</button>
+                    </div>
                 </div>
                 <div className="shelf-modal-body" style={type === 'Collections' ? { overflow: 'visible' } : undefined}>
                     <div className="shelf-search-bar" style={{ marginBottom: '16px' }}>
                         <select value={type} onChange={e => { setType(e.target.value as ShelfAny); setResults([]); setError(''); }} style={{ width: '100%' }}>
                             <option value="Movies">Movies</option>
                             <option value="TV">TV Shows</option>
-                            <option value="Games">Games</option>
+                            <option value="Board Games">Board Games</option>
+                            <option value="Video Games">Video Games</option>
                             <option value="Books">Books</option>
                             <option value="Comics & Manga">Comics & Manga</option>
                             {plugin.settings.enableCollections && (
@@ -724,9 +762,9 @@ export const AddMediaModal = ({
                                     <div key={idx} className="shelf-card" onClick={() => { void handleAdd(result); }}>
                                         {result.coverUrl ? (
                                             // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Dynamic API response
-                                            <img src={result.coverUrl} className="shelf-card-image" alt={result.title} />
+                                            <img src={result.coverUrl} className={`shelf-card-image ${type === 'Board Games' ? 'shelf-boardgame-image' : ''}`} alt={result.title} />
                                         ) : (
-                                            <div className="shelf-card-image" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>No Cover</div>
+                                            <div className={`shelf-card-image ${type === 'Board Games' ? 'shelf-boardgame-image' : ''}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>No Cover</div>
                                         )}
                                         <div className="shelf-card-content">
                                             <div className="shelf-card-title">{result.title}</div>

@@ -9,7 +9,7 @@ export class NoteGenerator {
         this.plugin = plugin;
     }
 
-    async generateNote(type: 'Movies' | 'TV' | 'Games' | 'Books' | 'Comics & Manga', title: string, metadata: ShelfAny) {
+    async generateNote(type: 'Movies' | 'TV' | 'Board Games' | 'Video Games' | 'Books' | 'Comics & Manga', title: string, metadata: ShelfAny) {
         let template = '';
         let destination = '';
 
@@ -22,7 +22,11 @@ export class NoteGenerator {
                 template = this.plugin.settings.tvTemplate;
                 destination = this.plugin.settings.tvDestinationFolder;
                 break;
-            case 'Games':
+            case 'Board Games':
+                template = this.plugin.settings.boardGameTemplate;
+                destination = this.plugin.settings.boardGameDestinationFolder;
+                break;
+            case 'Video Games':
                 template = this.plugin.settings.gameTemplate;
                 destination = this.plugin.settings.gameDestinationFolder;
                 break;
@@ -46,14 +50,26 @@ export class NoteGenerator {
         for (const [key, value] of Object.entries(metadata)) {
             if (key === 'raw') continue; // Skip raw dump
             
-            // If the template has [{{key}}], the user is manually creating a list format.
-            // In that case, we should just join with commas.
-            // But if the template has {{key}} and the value is an array, we output a YAML array representation.
+            // If the template has [{{key}}], format as a valid YAML/JSON array
             const bracketRegex = new RegExp(`\\[\\{\\{${key}\\}\\}\\]`, 'g');
             if (bracketRegex.test(content)) {
-                content = content.replace(bracketRegex, `[${Array.isArray(value) ? value.join(', ') : String(value || '')}]`);
+                if (Array.isArray(value)) {
+                    content = content.replace(bracketRegex, JSON.stringify(value));
+                } else if (value !== undefined && value !== null && String(value).trim() !== '') {
+                    content = content.replace(bracketRegex, JSON.stringify([String(value)]));
+                } else {
+                    content = content.replace(bracketRegex, '[]');
+                }
             }
             
+            // If the template has "{{key}}" and the value is an array, replace the quoted token with JSON array
+            if (Array.isArray(value)) {
+                const quotedRegex = new RegExp(`"\\{\\{${key}\\}\\}"`, 'g');
+                if (quotedRegex.test(content)) {
+                    content = content.replace(quotedRegex, JSON.stringify(value));
+                }
+            }
+
             const regex = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
             let replaceStr = String(value || '');
             if (Array.isArray(value)) {

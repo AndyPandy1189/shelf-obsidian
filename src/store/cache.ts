@@ -8,7 +8,7 @@ export interface MediaItem {
     id: string; // The file path
     file: TFile;
     title: string;
-    type: 'Movies' | 'TV' | 'Games' | 'Books' | 'Comics & Manga' | 'Collections';
+    type: 'Movies' | 'TV' | 'Board Games' | 'Video Games' | 'Books' | 'Comics & Manga' | 'Collections';
     status: 'Wishlist' | 'Active' | 'Completed' | 'TBD' | string;
     coverUrl?: string;
     releaseDate?: string;
@@ -156,6 +156,7 @@ function parseFileToMediaItem(plugin: ShelfPlugin, file: TFile, passedCache?: Sh
     const lowerPath = file.path.toLowerCase();
     const movieFolder = String(settings.movieDestinationFolder || '').toLowerCase();
     const tvFolder = String(settings.tvDestinationFolder || '').toLowerCase();
+    const boardGameFolder = String(settings.boardGameDestinationFolder || '').toLowerCase();
     const gameFolder = String(settings.gameDestinationFolder || '').toLowerCase();
     const bookFolder = String(settings.bookDestinationFolder || '').toLowerCase();
     const comicMangaFolder = String(settings.comicMangaDestinationFolder || '').toLowerCase();
@@ -177,6 +178,7 @@ function parseFileToMediaItem(plugin: ShelfPlugin, file: TFile, passedCache?: Sh
 
     const isInMovie = Boolean(movieFolder && lowerPath.includes(movieFolder));
     const isInTv = Boolean(tvFolder && lowerPath.includes(tvFolder));
+    const isInBoardGame = Boolean(boardGameFolder && lowerPath.includes(boardGameFolder));
     const isInGame = Boolean(gameFolder && lowerPath.includes(gameFolder));
     const isInBook = Boolean(bookFolder && lowerPath.includes(bookFolder));
     const isInComicManga = Boolean(comicMangaFolder && lowerPath.includes(comicMangaFolder));
@@ -188,7 +190,7 @@ function parseFileToMediaItem(plugin: ShelfPlugin, file: TFile, passedCache?: Sh
         )
     );
 
-    if (!isInMovie && !isInTv && !isInGame && !isInBook && !isInComicManga && !isInCollections) {
+    if (!isInMovie && !isInTv && !isInBoardGame && !isInGame && !isInBook && !isInComicManga && !isInCollections) {
         return null; // Ignore files outside of configured folders
     }
 
@@ -199,7 +201,8 @@ function parseFileToMediaItem(plugin: ShelfPlugin, file: TFile, passedCache?: Sh
     if (isInCollections) typeStr = 'Collections';
     else if (isInMovie) typeStr = 'Movies';
     else if (isInTv) typeStr = 'TV';
-    else if (isInGame) typeStr = 'Games';
+    else if (isInBoardGame) typeStr = 'Board Games';
+    else if (isInGame) typeStr = 'Video Games';
     else if (isInBook) typeStr = 'Books';
     else if (isInComicManga) typeStr = 'Comics & Manga';
 
@@ -211,7 +214,8 @@ function parseFileToMediaItem(plugin: ShelfPlugin, file: TFile, passedCache?: Sh
             const strType = String(rawType).toLowerCase();
             if (strType.includes('movie')) typeStr = 'Movies';
             else if (strType.includes('tv') || strType.includes('show')) typeStr = 'TV';
-            else if (strType.includes('game')) typeStr = 'Games';
+            else if (strType.includes('board game') || strType.includes('boardgame')) typeStr = 'Board Games';
+            else if (strType.includes('game')) typeStr = 'Video Games';
             else if (strType.includes('book')) typeStr = 'Books';
             else if (strType.includes('comic') || strType.includes('manga')) typeStr = 'Comics & Manga';
         }
@@ -238,7 +242,8 @@ function parseFileToMediaItem(plugin: ShelfPlugin, file: TFile, passedCache?: Sh
     let template = '';
     if (typeStr === 'Movies') template = plugin.settings.movieTemplate;
     else if (typeStr === 'TV') template = plugin.settings.tvTemplate;
-    else if (typeStr === 'Games') template = plugin.settings.gameTemplate;
+    else if (typeStr === 'Board Games') template = plugin.settings.boardGameTemplate;
+    else if (typeStr === 'Video Games') template = plugin.settings.gameTemplate;
     else if (typeStr === 'Books') template = plugin.settings.bookTemplate;
     else if (typeStr === 'Comics & Manga') template = plugin.settings.comicMangaTemplate;
     else if (typeStr === 'Collections') template = `${plugin.settings.tcgPokemonTemplate}\n${plugin.settings.otherCollectionTemplate}`;

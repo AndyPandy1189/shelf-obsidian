@@ -8,6 +8,7 @@ import { AddMediaModal } from './AddMediaModal';
 import { TrackerModal } from './TrackerModal';
 import { getTMDBDetails } from '../api/tmdb';
 import { getIGDBDetails, fetchIGDBToken } from '../api/igdb';
+import { getBGGDetails } from '../api/bgg';
 import { getGoogleBooksDetails } from '../api/googleBooks';
 import { getComicVineDetails } from '../api/comicVine';
 import { getPokemonCardDetails, calculateFrontmatterVariantsValue, calculateFrontmatterTotalVariantCount } from '../api/tcgdex';
@@ -15,7 +16,7 @@ import { Notice } from 'obsidian';
 
 export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
     const items = useMediaLibrary(plugin);
-    const [activeTab, setActiveTab] = React.useState<'Movies' | 'TV' | 'Games' | 'Books' | 'Comics & Manga' | 'Collections' | 'Calendar'>('Movies');
+    const [activeTab, setActiveTab] = React.useState<'Movies' | 'TV' | 'Board Games' | 'Video Games' | 'Books' | 'Comics & Manga' | 'Collections' | 'Calendar'>('Movies');
     const [selectedBinderPath, setSelectedBinderPath] = React.useState<string | null>(null);
     const [collectionsVersion, setCollectionsVersion] = React.useState<number>(0);
     const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
@@ -38,7 +39,8 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
             let template = '';
             if (item.type === 'Movies') template = plugin.settings.movieTemplate;
             else if (item.type === 'TV') template = plugin.settings.tvTemplate;
-            else if (item.type === 'Games') template = plugin.settings.gameTemplate;
+            else if (item.type === 'Board Games') template = plugin.settings.boardGameTemplate;
+            else if (item.type === 'Video Games') template = plugin.settings.gameTemplate;
             else if (item.type === 'Books') template = plugin.settings.bookTemplate;
             else if (item.type === 'Comics & Manga') template = plugin.settings.comicMangaTemplate;
             else if (item.type === 'Collections') template = plugin.settings.tcgPokemonTemplate;
@@ -156,7 +158,38 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
                 }
                 return true;
             }
-        } else if (item.type === 'Games') {
+        } else if (item.type === 'Board Games') {
+            const details = await getBGGDetails(item.externalId, plugin.settings.bggApiKey);
+            if (details) {
+                const mappedBoardGame = (variable: string) => {
+                    const regex = new RegExp(`^\\s*([^:\\n]+):.*\\{\\{${variable}\\}\\}`, 'm');
+                    const match = plugin.settings.boardGameTemplate.match(regex);
+                    return match ? match[1].trim() : null;
+                };
+
+                await plugin.app.fileManager.processFrontMatter(item.file, (fm: ShelfAny) => {
+                    if (details.title) fm[t('title')] = details.title;
+                    if (details.coverUrl) fm[t('coverUrl')] = details.coverUrl;
+                    if (details.genres && details.genres.length > 0) fm[t('genres')] = details.genres;
+                    if (details.developer) fm[t('developer')] = details.developer;
+                    if (details.releaseDate) fm[t('releaseDate')] = details.releaseDate;
+                    if (details.releaseState) fm[t('releaseState')] = details.releaseState;
+
+                    const creatorKey = mappedBoardGame('creator');
+                    if (creatorKey && details.creator && details.creator.length > 0) {
+                        fm[creatorKey] = details.creator;
+                    } else if ('creator' in fm && details.creator && details.creator.length > 0) {
+                        fm['creator'] = details.creator;
+                    }
+
+                    const summaryKey = mappedBoardGame('summary') || mappedBoardGame('overview') || mappedBoardGame('description');
+                    if (summaryKey && details.summary) {
+                        fm[summaryKey] = details.summary;
+                    }
+                });
+                return true;
+            }
+        } else if (item.type === 'Video Games') {
             let details: ShelfAny = {};
             try {
                 details = await getIGDBDetails(item.externalId, plugin.settings.igdbClientId, plugin.settings.igdbAccessToken);
@@ -454,9 +487,9 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
         }}>
             <div className="shelf-card-image-wrapper" style={{ position: 'relative', width: '100%' }}>
                 {item.coverUrl ? (
-                    <img src={item.coverUrl} className="shelf-card-image" alt={item.title} />
+                    <img src={item.coverUrl} className={`shelf-card-image ${item.type === 'Board Games' ? 'shelf-boardgame-image' : ''}`} alt={item.title} />
                 ) : (
-                    <div className="shelf-card-image" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>No Cover</div>
+                    <div className={`shelf-card-image ${item.type === 'Board Games' ? 'shelf-boardgame-image' : ''}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>No Cover</div>
                 )}
                 {item.releaseState && (
                     <div className={`shelf-card-release-banner state-${item.releaseState.toLowerCase().replace(' ', '-')}`}>
@@ -554,7 +587,7 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
                     >
                         <option value="Not Started">Not Started</option>
                         {(item.type === 'Movies' || item.type === 'TV') && <option value="Watching">Watching</option>}
-                        {item.type === 'Games' && <option value="Playing">Playing</option>}
+                        {(item.type === 'Board Games' || item.type === 'Video Games') && <option value="Playing">Playing</option>}
                         {(item.type === 'Books' || item.type === 'Comics & Manga') && <option value="Reading">Reading</option>}
                         <option value="Complete">Complete</option>
                         <option value="Dropped">Dropped</option>
@@ -712,8 +745,8 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
     }
 
     const visibleTabs = plugin.settings.enableCollections
-        ? ['Movies', 'TV', 'Games', 'Books', 'Comics & Manga', 'Collections', 'Calendar']
-        : ['Movies', 'TV', 'Games', 'Books', 'Comics & Manga', 'Calendar'];
+        ? ['Movies', 'TV', 'Board Games', 'Video Games', 'Books', 'Comics & Manga', 'Collections', 'Calendar']
+        : ['Movies', 'TV', 'Board Games', 'Video Games', 'Books', 'Comics & Manga', 'Calendar'];
 
     return (
         <div className="shelf-app">
@@ -744,7 +777,8 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
                     >
                         <option value="Movies">Movies</option>
                         <option value="TV">TV</option>
-                        <option value="Games">Games</option>
+                        <option value="Board Games">Board Games</option>
+                        <option value="Video Games">Video Games</option>
                         <option value="Books">Books</option>
                         <option value="Comics & Manga">Comics & Manga</option>
                         {plugin.settings.enableCollections && (
@@ -786,7 +820,7 @@ export const App = ({ plugin }: { plugin: ShelfPlugin }) => {
                             <option value="All">All Statuses</option>
                             <option value="Not Started">Not Started</option>
                             {(activeTab === 'Movies' || activeTab === 'TV') && <option value="Watching">Watching</option>}
-                            {activeTab === 'Games' && <option value="Playing">Playing</option>}
+                            {(activeTab === 'Board Games' || activeTab === 'Video Games') && <option value="Playing">Playing</option>}
                             {(activeTab === 'Books' || activeTab === 'Comics & Manga') && <option value="Reading">Reading</option>}
                             <option value="Complete">Complete</option>
                             <option value="Dropped">Dropped</option>

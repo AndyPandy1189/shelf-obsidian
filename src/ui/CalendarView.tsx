@@ -231,9 +231,9 @@ function getStartOfWeek(date: Date) {
 const CalendarCard: React.FC<{item: MediaItem, plugin: ShelfPlugin, compact?: boolean}> = ({ item, plugin, compact }) => (
     <div className={`shelf-card ${compact ? 'compact' : ''}`} onClick={() => { void openFileRight(plugin, item.file); }}>
         {item.coverUrl ? (
-            <img src={item.coverUrl} className="shelf-card-image" alt={item.title} />
+            <img src={item.coverUrl} className={`shelf-card-image ${item.type === 'Board Games' ? 'shelf-boardgame-image' : ''}`} alt={item.title} />
         ) : (
-            <div className="shelf-card-image" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>No Cover</div>
+            <div className={`shelf-card-image ${item.type === 'Board Games' ? 'shelf-boardgame-image' : ''}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>No Cover</div>
         )}
         <div className="shelf-card-content">
             <div className="shelf-card-title">{item.title}</div>
